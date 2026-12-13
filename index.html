@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Query no Ponto; Fase 1</title>
+<meta name="claude:search" content="Protótipo jogável de um app no estilo Duolingo para aprender SQL do jeito Oracle. A pessoa resolve exercícios curtos de múltipla escolha, completar lacunas, montar consultas com blocos e achar o erro, ganhando XP e perdendo vidas. Visual aconchegante em pixel art, com molduras de madeira, personagens que reagem às respostas, efeitos sonoros em estilo chiptune e uma marmitaria que cresce a cada lição concluída. Fase 1 com cinco lições: NULL e NVL, datas com SYSDATE e TRUNC, ordenação com ROWNUM e FETCH FIRST, agregação com GROUP BY e HAVING, e JOINs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Nunito:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#DCE6CC,#18221B);--field:light-dark(#F6EFE2,#223028);--panel:light-dark(#FBF7EF,#2C3C31);--wood:light-dark(#C8A982,#6B8A5E);--wood2:light-dark(#8A6648,#0F1812);--ink:light-dark(#3A2A1E,#F2ECDD);--muted:light-dark(#6B5644,#BFC7B4);--moss:light-dark(#4E6B45,#A9D08E);--sage:light-dark(#9DB48A,#6B8A5E);--pale:light-dark(#EFE3CF,#33463A);--ok:light-dark(#3F6B3A,#A9D08E);--okbg:light-dark(#E3ECD6,#2B4232);--err:light-dark(#8C4A2F,#F0A07A);--errbg:light-dark(#F4E1D4,#3E2A22);--code:#2E3A2A;--kw:#E2C79A;--fn:#A9D08E;--st:#D9B8A0;--px:'Pixelify Sans',monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--moss);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.stage{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:20px 14px 0;position:relative}
+.sky{position:fixed;inset:auto 0 0 0;height:120px;pointer-events:none;z-index:0}
+.app{position:relative;z-index:1;width:100%;max-width:460px;background:var(--field);border:4px solid var(--wood);box-shadow:0 0 0 4px var(--wood2),8px 8px 0 4px rgba(0,0,0,.14);display:flex;flex-direction:column;min-height:min(780px,calc(100vh - 60px));margin-bottom:40px}
+.top{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:3px solid var(--pale)}
+.x{width:44px;height:44px;border:0;background:none;font:700 22px var(--px);color:var(--muted)}
+.bar{flex:1;display:flex;gap:3px}
+.bar i{flex:1;height:14px;background:var(--pale);border:2px solid var(--wood2)}
+.bar i.on{background:var(--sage)}
+.bar i.now{background:var(--moss)}
+.hp{display:flex;gap:3px;align-items:center}
+.xp{font:600 15px var(--px);color:var(--moss);white-space:nowrap}
+.body{flex:1;padding:20px 18px 18px;display:flex;flex-direction:column;gap:16px}
+.foot{padding:14px 18px 18px;border-top:3px solid var(--pale);display:flex;flex-direction:column;gap:10px}
+.foot.ok{background:var(--okbg);border-top-color:var(--ok)}
+.foot.bad{background:var(--errbg);border-top-color:var(--err)}
+.verdict{font:700 24px var(--px)}
+.foot.ok .verdict{color:var(--ok)}.foot.bad .verdict{color:var(--err)}
+.why{font-size:15px;line-height:1.5}
+.go{min-height:50px;border:3px solid var(--wood2);background:var(--moss);color:#FBF7EF;font:700 19px var(--px);box-shadow:0 4px 0 var(--wood2);transition:transform .08s}
+.go:active{transform:translateY(3px);box-shadow:0 1px 0 var(--wood2)}
+.go:disabled{background:var(--pale);color:var(--muted);box-shadow:none;cursor:default}
+.foot.bad .go{background:var(--err)}
+</style>
+<svg class="sky" viewBox="0 0 120 24" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true"><rect y="14" width="120" height="10" fill="#9DB48A"/><rect y="19" width="120" height="5" fill="#7E9970"/><rect x="8" y="9" width="6" height="5" fill="#9DB48A"/><rect x="10" y="7" width="3" height="2" fill="#9DB48A"/><rect x="11" y="10" width="1" height="1" fill="#D9A284"/><rect x="98" y="10" width="9" height="4" fill="#9DB48A"/><rect x="101" y="8" width="4" height="2" fill="#9DB48A"/><rect x="103" y="11" width="1" height="1" fill="#E2C79A"/></svg>
+<main class="stage">
+<div class="app" id="app">
+  <header class="top">
+    <button class="x" id="quit" aria-label="Recomeçar a lição">×</button>
+    <div class="bar" id="bar" aria-label="Progresso da lição"></div>
+    <div class="hp" id="hp" aria-label="Vidas"></div>
+    <span class="xp" id="xp">0 XP</span>
+    <button class="snd" id="snd" aria-label="Som" aria-pressed="true"></button>
+  </header>
+  <section class="body" id="screen"></section>
+  <footer class="foot" id="foot"></footer>
+</div>
+</main>
+
+<style>
+.npc{display:flex;gap:12px;align-items:stretch}
+.face{flex:none;width:70px;height:70px;background:var(--pale);border:3px solid var(--wood);box-shadow:0 0 0 3px var(--wood2);display:grid;place-items:center}
+.say{flex:1;background:var(--panel);border:3px solid var(--wood);box-shadow:0 0 0 3px var(--wood2);padding:10px 14px;position:relative}
+.say b{display:block;font:600 15px var(--px);color:var(--moss)}
+.say b small{font:600 12px Nunito,sans-serif;color:var(--muted)}
+.say p{margin:2px 0 0;font-size:15px}
+.say::after{content:"";position:absolute;right:10px;bottom:6px;border:6px solid transparent;border-top:7px solid var(--wood);border-bottom:0}
+.kind{font:600 14px var(--px);color:var(--muted)}
+h1,h2{margin:0;font-family:var(--px);font-weight:700;line-height:1.08}
+h1{font-size:40px}h2{font-size:24px}
+.code{background:var(--code);border:3px solid var(--wood);box-shadow:0 0 0 3px var(--wood2);padding:12px 14px;font:13.5px/1.6 'JetBrains Mono',monospace;color:#EEF0E4;overflow-x:auto;white-space:pre}
+.code .k{color:var(--kw)}.code .f{color:var(--fn)}.code .s{color:var(--st)}
+.slot{display:inline-block;min-width:3.2em;border-bottom:3px solid var(--kw);color:var(--kw);text-align:center}
+.slot.full{border-bottom-color:var(--fn);color:#fff}
+.opts{display:grid;gap:10px}
+.opt{display:flex;align-items:center;gap:12px;min-height:52px;padding:10px 14px;text-align:left;background:var(--panel);border:3px solid var(--wood);box-shadow:0 4px 0 var(--wood2);font-size:16px}
+.opt kbd{flex:none;width:26px;height:26px;display:grid;place-items:center;border:2px solid var(--wood);font:600 13px var(--px);color:var(--muted)}
+.opt.sel{border-color:var(--moss);background:var(--okbg)}
+.opt.sel kbd{border-color:var(--moss);color:var(--moss)}
+.opt.right{border-color:var(--ok);background:var(--okbg)}
+.opt.wrong{border-color:var(--err);background:var(--errbg)}
+.opt code{font:14px 'JetBrains Mono',monospace}
+.lines{display:grid;gap:4px;background:var(--code);border:3px solid var(--wood);box-shadow:0 0 0 3px var(--wood2);padding:8px}
+.line{text-align:left;white-space:pre;font:13.5px/1.5 'JetBrains Mono',monospace;color:#EEF0E4;background:none;border:2px solid transparent;padding:6px 8px;min-height:40px}
+.line:hover{border-color:rgba(226,199,154,.4)}
+.line.sel{border-color:var(--kw);background:rgba(226,199,154,.14)}
+.line.right{border-color:var(--fn);background:rgba(169,208,142,.16)}
+.line.wrong{border-color:#F0A07A;background:rgba(240,160,122,.16)}
+.tbl{border:3px solid var(--wood);box-shadow:0 0 0 3px var(--wood2);background:var(--panel);font:14px 'JetBrains Mono',monospace}
+.tbl .cap{display:block;padding:6px 12px;font:600 13px var(--px);color:var(--muted);border-bottom:2px solid var(--wood)}
+.tbl .row{display:grid;grid-template-columns:64px minmax(0,1fr)}
+.tbl .row+.row{border-top:1px solid var(--pale)}
+.tbl .row span{padding:7px 12px}
+.tbl .row span+span{border-left:2px solid var(--pale)}
+.tbl .head{background:var(--pale);font-weight:600}
+.tbl em{font-style:normal;color:var(--err)}
+.answer{min-height:62px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;padding:8px 4px 12px;border-bottom:3px dashed var(--wood)}
+.bank{display:flex;flex-wrap:wrap;gap:8px}
+.tok{min-height:44px;padding:6px 12px;background:var(--panel);border:3px solid var(--wood);box-shadow:0 3px 0 var(--wood2);font:14px 'JetBrains Mono',monospace}
+.tok.used{visibility:hidden}
+</style>
+
+<style>
+.map{display:flex;flex-direction:column;align-items:center;gap:10px;padding:6px 0}
+.node{width:62px;height:62px;display:grid;place-items:center;font:700 20px var(--px);border:3px solid var(--wood2);background:var(--pale);color:var(--muted)}
+.node.cur{background:var(--moss);color:#FBF7EF;box-shadow:0 5px 0 var(--wood2)}
+.node:nth-child(2){transform:translateX(-46px)}.node:nth-child(3){transform:translateX(-22px)}.node:nth-child(4){transform:translateX(30px)}.node:nth-child(5){transform:translateX(52px)}
+.path{display:flex;align-items:center;justify-content:space-between;gap:0;position:relative;padding:4px 2px}
+.path::before{content:"";position:absolute;left:24px;right:24px;top:50%;height:4px;background:var(--wood);z-index:0}
+.path .node{position:relative;z-index:1;width:52px;height:52px;transform:none;font:700 18px var(--px)}
+.path .node.ok{background:var(--sage);color:#2F4A33}
+.path .node.open{background:var(--panel);color:var(--ink)}
+.path .node:disabled{opacity:.75;cursor:default}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stat{background:var(--panel);border:3px solid var(--wood);box-shadow:0 0 0 3px var(--wood2);padding:10px;text-align:center}
+.stat strong{display:block;font:700 28px var(--px);color:var(--moss)}
+.stat span{font-size:13px;color:var(--muted)}
+.note{font-size:13px;color:var(--muted)}
+.lead{margin:0;font-size:16px;color:var(--muted)}
+.scene{border:3px solid var(--wood);box-shadow:0 0 0 3px var(--wood2);background:light-dark(#EEF2E6,#1F2B22);line-height:0}
+.scene svg{width:100%;height:auto;display:block}
+.scene .new{transform-box:fill-box;transform-origin:50% 100%;animation:grow .7s steps(6) both .3s}
+@keyframes grow{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
+.unlock{display:flex;justify-content:space-between;gap:10px;font:600 14px var(--px);color:var(--moss)}
+.unlock span:last-child{color:var(--muted)}
+.react{display:flex;gap:10px;align-items:center}
+.react .face{width:46px;height:46px;border-width:2px;box-shadow:0 0 0 2px var(--wood2)}
+.react p{margin:0;font-size:15px;font-weight:700}
+.combo{align-self:flex-start;font:700 15px var(--px);background:var(--kw);color:#3A2A1E;padding:3px 10px;border:2px solid var(--wood2);animation:pop .4s steps(4)}
+@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+.app.shake{animation:shake .35s steps(6)}
+@keyframes shake{0%,100%{transform:none}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+.hp svg.lose{animation:lose .6s steps(5) both}
+@keyframes lose{0%{transform:scale(1)}40%{transform:scale(1.5) rotate(-12deg)}100%{transform:scale(1);opacity:.9}}
+.float{position:absolute;right:64px;top:56px;font:700 18px var(--px);color:var(--moss);pointer-events:none;animation:up .9s steps(8) both;z-index:5}
+@keyframes up{from{transform:translateY(0);opacity:1}to{transform:translateY(-34px);opacity:0}}
+.confetti{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:4}
+.confetti i{position:absolute;top:-10px;width:8px;height:8px;animation:fall 1.6s steps(12) forwards}
+@keyframes fall{to{transform:translateY(820px) rotate(1turn)}}
+.snd{width:44px;height:44px;border:0;background:none;display:grid;place-items:center;padding:0}
+</style>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KW=/\b(SELECT|FROM|WHERE|NOT|IN|IS|NULL|AS|AND|OR|EXISTS|JOIN|LEFT|ON|GROUP|BY|ORDER|HAVING|DESC|ASC|FETCH|FIRST|ROWS|ONLY|DATE|WITH|TIES|WITHIN)\b/g, FN=/\b(NVL|COUNT|COALESCE|SUM|AVG|TRUNC|SYSDATE|TO_CHAR|ROWNUM|LISTAGG|ADD_MONTHS)\b/g;
+const hl=s=>esc(s).replace(/&#39;[^&]*?&#39;/g,m=>`<span class="s">${m}</span>`).replace(KW,'<span class="k">$1</span>').replace(FN,'<span class="f">$1</span>');
+
+const FACES={
+ lurdes:[['#DCE6D0',0,0,12,12],['#B8B0A8',4,0,4,2],['#B8B0A8',2,2,8,2],['#B8B0A8',2,4,1,4],['#B8B0A8',9,4,1,4],['#F2C29B',3,4,6,5],['#3A2A1E',4,6,1,1],['#3A2A1E',7,6,1,1],['#E8A08A',3,7,1,1],['#E8A08A',8,7,1,1],['#8C4A2F',5,8,2,1],['#A0583A',2,9,8,3],['#FBF7EF',5,9,2,1]],
+ rafa:[['#EFE3CF',0,0,12,12],['#4E6B45',2,1,8,2],['#4E6B45',8,3,3,1],['#3A2A1E',2,3,1,3],['#C98E6A',3,3,6,6],['#3A2A1E',4,5,1,1],['#3A2A1E',7,5,1,1],['#8C4A2F',5,7,2,1],['#8C4A2F',2,9,8,3],['#E2C79A',3,10,2,2]],
+ jorge:[['#E3ECD6',0,0,12,12],['#6E4224',2,3,1,3],['#6E4224',9,3,1,3],['#E8B48A',3,2,6,7],['#3A2A1E',3,5,2,1],['#3A2A1E',7,5,2,1],['#3A2A1E',5,5,2,1],['#FBF7EF',4,6,1,1],['#FBF7EF',7,6,1,1],['#6E4224',4,8,4,1],['#5C7A52',2,9,8,3],['#FBF7EF',5,9,2,2],['#8C4A2F',5,10,2,2]]
+};
+const PEOPLE={lurdes:['Dona Lurdes','vizinha e melhor cliente'],jorge:['Seu Jorge','o contador'],rafa:['Rafa','o motoboy']};
+const face=(k,n=58)=>`<svg width="${n}" height="${n}" viewBox="0 0 12 12" shape-rendering="crispEdges" role="img" aria-label="${PEOPLE[k][0]}">${FACES[k].map(([c,x,y,w,h])=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`).join('')}</svg>`;
+const npc=(k,t)=>`<div class="npc"><div class="face">${face(k)}</div><div class="say"><b>${PEOPLE[k][0]} <small>· ${PEOPLE[k][1]}</small></b><p>${t}</p></div></div>`;
+const heart=on=>`<svg width="22" height="20" viewBox="0 0 8 7" shape-rendering="crispEdges" aria-hidden="true"><path fill="${on?'#A0583A':'#C8B8A0'}" d="M1 0h2v1h2V0h2v1h1v3H7v1H6v1H5v1H3V6H2V5H1V4H0V1h1z"/></svg>`;
+
+const LESSONS=[
+{title:'O caderno sem desconto',sub:'NULL do jeito Oracle',who:'lurdes',say:'Você herdou a marmitaria da sua vó e o caderno dela virou um banco de dados. Tem muito campo em branco aí. Vamos arrumar isso?',qs:[
+ {t:'choice',who:'lurdes',say:'Menina, metade dos pedidos tá sem desconto anotado. Como a gente trata esse vazio?',kind:'Escolha a resposta',q:'No Oracle, qual função troca um NULL por outro valor?',opts:['NVL','ISNULL','IFNULL','NULLIF'],a:[0],
+  why:'NVL(coluna, valor) devolve o valor quando a coluna é NULL. COALESCE também funciona no Oracle. ISNULL é do SQL Server, IFNULL é do MySQL, e NULLIF faz o contrário: transforma um valor em NULL.',r:['lurdes','Isso! NVL eu já vi no caderno da sua vó.','ISNULL? Isso aí é coisa de outro bairro, menina.']},
+ {t:'blank',kind:'Complete a lacuna',q:'Calcule o valor líquido sem perder os pedidos que estão sem desconto.',code:'SELECT valor_total - NVL(desconto, ▢) AS liquido\nFROM pedidos;',opts:['0','NULL',"''",'1'],a:[0],
+  why:'Sem desconto, o desconto é zero. Se o NVL devolvesse NULL, a conta inteira viraria NULL e o pedido sumiria da soma.',r:['jorge','Zero de desconto. Conta fechada.','Se o desconto vira NULL, o pedido some da soma. Aí não bate.']},
+ {t:'build',kind:'Monte a consulta',q:'Liste os pedidos que estão sem status.',ans:['SELECT','id_pedido','FROM','pedidos','WHERE','status','IS NULL'],extra:['= NULL','<> NULL'],
+  why:'NULL só se testa com IS NULL ou IS NOT NULL. Comparar com = NULL nunca é verdadeiro, então a consulta voltaria vazia sem dar erro.',r:['jorge','IS NULL. Simples e certo.','= NULL não encontra nada. E nem avisa.']},
+ {t:'choice',kind:'Preveja o resultado',q:'Quantos pedidos esta consulta conta?',tname:'pedidos',table:[['id','status'],['1','entregue'],['2','cancelado'],['3',null],['4','entregue'],['5',null]],code:"SELECT COUNT(*)\nFROM pedidos\nWHERE status <> 'cancelado';",opts:['2','3','4','5'],a:[0],
+  why:"Só os dois entregues. status <> 'cancelado' não é verdadeiro quando status é NULL, então os pedidos 3 e 5 ficam de fora em silêncio.",r:['jorge','Dois. Os sem status ficam de fora mesmo.','Os NULL não passam no <>. Confere a tabela de novo.']},
+ {t:'lines',who:'jorge',say:'Fiz a lista de quem nunca pediu e voltou vazia. Impossível, conheço uns dez.',kind:'Ache o erro',q:'Toque na linha que faz a lista voltar vazia.',lines:['SELECT nome','FROM clientes','WHERE id_cliente NOT IN (','  SELECT id_cliente FROM pedidos',');'],a:[2],
+  why:'Basta um pedido de balcão sem cliente (id_cliente NULL) para o NOT IN devolver zero linhas. Troque por NOT EXISTS, que ignora o NULL.',fix:'SELECT c.nome\nFROM clientes c\nWHERE NOT EXISTS (\n  SELECT 1 FROM pedidos p\n  WHERE p.id_cliente = c.id_cliente\n);',r:['jorge','Achou! Agora aparece o bairro inteiro.','O problema mora no NOT IN, não no resto.']},
+ {t:'blank',kind:'Complete a lacuna',q:'Antes de usar na tabela, você quer testar o NVL sozinho.',code:"SELECT NVL(NULL, 'sem desconto')\nFROM ▢;",opts:['DUAL','NADA','SYS','TESTE'],a:[0],
+  why:'DUAL é a tabela de uma linha só do Oracle, feita para testar expressões. Nas versões mais novas o FROM DUAL ficou opcional, mas você vai encontrá-lo em todo sistema que já existe.',r:['lurdes','DUAL, a mesinha de teste do Oracle. Gostei.','Essa tabela aí não existe não, viu?']},
+ {t:'choice',who:'lurdes',say:'Quero saber quantos pedidos vieram sem observação. Rodei isso aqui e deu zero!',kind:'Escolha a resposta',q:"No Oracle, um texto vazio ('') é tratado como...",code:"SELECT COUNT(*)\nFROM pedidos\nWHERE observacao = '';",fix:"SELECT COUNT(*)\nFROM pedidos\nWHERE observacao IS NULL;",opts:['NULL','Um texto de tamanho zero','Um espaço em branco','Um erro'],a:[0],
+  why:"No Oracle, '' e NULL são a mesma coisa. Por isso observacao = '' nunca é verdadeiro e a contagem dá zero. O jeito certo é IS NULL. Em outros bancos, como o PostgreSQL, '' e NULL são diferentes.",r:['lurdes','Então era isso! Vou anotar: em branco é NULL.','Pois é, eu também achava. Mas no Oracle, em branco vira NULL.']}
+]},
+{title:'O fechamento do dia',sub:'Datas no Oracle: SYSDATE e TRUNC',who:'jorge',say:'Todo fim de dia eu preciso saber quanto entrou. E aqui no Oracle data sempre vem com hora. Vamos fechar o caixa direito?',qs:[
+ {t:'choice',kind:'Escolha a resposta',q:'No Oracle, qual função devolve a data e a hora de agora?',opts:['SYSDATE','NOW()','GETDATE()','TODAY()'],a:[0],
+  why:'SYSDATE traz a data e a hora do servidor. NOW() é do MySQL e do PostgreSQL, e GETDATE() é do SQL Server.',r:['jorge','SYSDATE. Esse é o relógio do caixa.','Esse aí é relógio de outra loja.']},
+ {t:'choice',kind:'Preveja o resultado',q:'Quantos pedidos esta consulta traz?',tname:'pedidos',table:[['id','data_pedido'],['1','12/12 00:00'],['2','12/12 11:40'],['3','12/12 19:05'],['4','13/12 10:00']],code:"SELECT COUNT(*)\nFROM pedidos\nWHERE data_pedido = DATE '2026-12-12';",opts:['1','3','4','0'],a:[0],
+  why:"DATE '2026-12-12' quer dizer dia 12 à meia-noite. Como data_pedido guarda a hora, só o pedido das 00:00 é igual. Os outros do dia ficam de fora.",r:['jorge','Um só. A hora atrapalhou o resto.','Os pedidos com hora não são iguais à meia-noite.']},
+ {t:'blank',kind:'Complete a lacuna',q:'Liste todos os pedidos de hoje, de qualquer hora.',code:'SELECT id_pedido, valor_total\nFROM pedidos\nWHERE ▢(data_pedido) = TRUNC(SYSDATE);',opts:['TRUNC','ROUND','DAY','CAST'],a:[0],
+  why:'TRUNC corta a hora e deixa só o dia. Comparando dia com dia, entram todos os pedidos de hoje. Para tabelas grandes, um intervalo com >= e < aproveita melhor o índice.',r:['lurdes','Agora sim apareceu o almoço e a janta!','ROUND arredonda: depois do meio-dia vira o dia seguinte.']},
+ {t:'build',kind:'Monte o filtro',q:'Pegue os pedidos de dezembro inteiro, até o último minuto do dia 31.',ans:['WHERE','data_pedido','>=',"DATE '2026-12-01'",'AND','data_pedido','<',"DATE '2027-01-01'"],extra:['<=',"DATE '2026-12-31'"],
+  why:"Use até o primeiro dia do mês seguinte, com < . Se usar <= DATE '2026-12-31', tudo o que foi vendido depois da meia-noite do dia 31 fica de fora.",r:['jorge','Dezembro fechado, centavo por centavo.','O dia 31 ficou faltando no caixa.']},
+ {t:'lines',who:'jorge',say:'Pedi vendas por dia e veio uma linha para cada pedido. Que relatório comprido!',kind:'Ache o erro',q:'Toque na linha que impede o agrupamento por dia.',lines:['SELECT TRUNC(data_pedido) AS dia,','       SUM(valor_total) AS total','FROM pedidos','GROUP BY data_pedido;'],a:[3],
+  why:'O GROUP BY está pela data com hora, então cada horário vira um grupo. Agrupe pelo mesmo TRUNC que está no SELECT.',fix:'SELECT TRUNC(data_pedido) AS dia,\n       SUM(valor_total) AS total\nFROM pedidos\nGROUP BY TRUNC(data_pedido)\nORDER BY dia;',r:['jorge','Agora é uma linha por dia. Isso eu consigo ler.','O SELECT está certo. O problema é por onde agrupa.']},
+ {t:'choice',kind:'Escolha a resposta',q:'No Oracle, SYSDATE - 7 é...',opts:['Sete dias atrás, na mesma hora','Sete horas atrás','Sete meses atrás','Um erro'],a:[0],
+  why:'Com DATE, somar ou subtrair números conta dias. Para horas, use frações: SYSDATE - 7/24. Para meses, use ADD_MONTHS(SYSDATE, -7).',r:['lurdes','Uma semana! Dá para ver quem sumiu.','Número com data, no Oracle, é dia.']},
+ {t:'choice',who:'lurdes',say:'Quero imprimir a data no cupom bonitinho, tipo 12/12/2026.',kind:'Escolha a resposta',q:'Qual máscara do TO_CHAR mostra 12/12/2026?',code:"SELECT TO_CHAR(data_pedido, '▢')\nFROM pedidos;",opts:['DD/MM/YYYY','DD/MI/YYYY','dd/mm/yy','D/M/Y'],a:[0],
+  why:'MM é o mês e MI é o minuto. Com DD/MI/YYYY o cupom sairia com os minutos no lugar do mês, sem dar erro nenhum.',r:['lurdes','Ficou lindo no cupom!','Saiu 12/05/2026... que mês é esse, menina?']}
+]},
+{title:'Os campeões do cardápio',sub:'Ordenar e pegar os primeiros',who:'rafa',say:'Os clientes vivem me perguntando o que mais sai. Bora descobrir os campeões do cardápio?',qs:[
+ {t:'choice',kind:'Escolha a resposta',q:'No Oracle 12c ou mais novo, como pegar só as 10 primeiras linhas?',opts:['FETCH FIRST 10 ROWS ONLY','LIMIT 10','TOP 10','FIRST 10'],a:[0],
+  why:'FETCH FIRST n ROWS ONLY é o jeito do Oracle a partir da versão 12c. LIMIT é do MySQL e do PostgreSQL, e TOP é do SQL Server.',r:['rafa','Isso! Só os 10 que importam.','Esse comando aí o Oracle não conhece.']},
+ {t:'blank',kind:'Complete a lacuna',q:'Ordene do prato mais vendido para o menos vendido.',code:'SELECT nome, vendidos\nFROM pratos\nORDER BY vendidos ▢;',opts:['DESC','ASC','DOWN','MAX'],a:[0],
+  why:'DESC ordena do maior para o menor. Sem nada, o padrão é ASC, do menor para o maior.',r:['rafa','A feijoada lá no topo, como sempre.','Assim o mais vendido foi parar no fim da lista.']},
+ {t:'lines',who:'rafa',say:'Pedi o top 3 e veio a salada de chuchu. Ninguém pede salada de chuchu!',kind:'Ache o erro',q:'Toque na linha que bagunça o top 3.',lines:['SELECT nome, vendidos','FROM pratos','WHERE ROWNUM <= 3','ORDER BY vendidos DESC;'],a:[2],
+  why:'O ROWNUM é aplicado antes do ORDER BY. O Oracle pega 3 pratos quaisquer e só depois ordena esses 3. Ordene primeiro numa subconsulta.',fix:'SELECT *\nFROM (\n  SELECT nome, vendidos\n  FROM pratos\n  ORDER BY vendidos DESC\n)\nWHERE ROWNUM <= 3;',r:['rafa','Agora sim, o top 3 de verdade.','O ORDER BY está certo. O problema é quando o ROWNUM entra.']},
+ {t:'choice',kind:'Preveja o resultado',q:'Quantas linhas esta consulta devolve?',code:'SELECT nome\nFROM pratos\nWHERE ROWNUM = 2;',opts:['0','1','2','Dá erro'],a:[0],
+  why:'O ROWNUM só é dado à linha que passa no filtro. A primeira linha seria a 1, não passa em = 2, e a próxima também tentaria ser a 1. Nenhuma chega a ser a 2.',r:['jorge','Zero. Pegadinha clássica do Oracle.','Parece que traz uma, mas o ROWNUM nunca chega no 2.']},
+ {t:'choice',kind:'Escolha a resposta',q:'No Oracle, em ORDER BY desconto DESC, onde aparecem os NULL?',opts:['No começo da lista','No fim da lista','Eles somem','Em ordem aleatória'],a:[0],
+  why:'O Oracle trata NULL como o maior valor: com ASC ficam no fim, com DESC ficam no começo. Para controlar, use NULLS LAST ou NULLS FIRST.',r:['jorge','Isso. Por isso o maior desconto parecia ser "vazio".','No DESC eles vêm primeiro. Use NULLS LAST.']},
+ {t:'build',kind:'Monte a consulta',q:'Mostre os 5 pratos mais caros.',ans:['SELECT','nome','FROM','pratos','ORDER BY','preco DESC','FETCH FIRST 5 ROWS ONLY'],extra:['LIMIT 5','preco ASC'],
+  why:'Primeiro ordena do mais caro para o mais barato, depois corta nos 5 primeiros com FETCH FIRST.',r:['rafa','Os pratos de domingo. Caprichou.','Quase! Confere a ordem e o jeito de cortar.']},
+ {t:'choice',who:'rafa',say:'O 10º e o 11º venderam igualzinho. E agora, quem sai do cartaz?',kind:'Escolha a resposta',q:'O que faz FETCH FIRST 10 ROWS WITH TIES?',opts:['Inclui quem empata com o 10º','Remove quem está empatado','Desempata pelo nome','Só funciona junto com ROWNUM'],a:[0],
+  why:'WITH TIES traz também as linhas empatadas com a última posição. Assim nenhum prato sai do cartaz por sorteio.',r:['rafa','Os dois ficam no cartaz. Justo!','Com WITH TIES ninguém empatado fica de fora.']}
+]},
+{title:'A conta do mês',sub:'Somar, contar e agrupar',who:'jorge',say:'Chegou a hora que eu mais gosto: fechar o mês. Contar, somar, agrupar. E conferir, claro.',qs:[
+ {t:'choice',kind:'Preveja o resultado',q:'Quanto dá COUNT(desconto) nesta tabela?',tname:'pedidos',table:[['id','desconto'],['1','5'],['2',null],['3','0'],['4',null]],code:'SELECT COUNT(desconto)\nFROM pedidos;',opts:['2','3','4','0'],a:[0],
+  why:'COUNT(coluna) conta só o que não é NULL. O zero conta, porque zero é um valor. COUNT(*) daria 4.',r:['jorge','Dois. O zero também é gente.','Os NULL não entram na contagem da coluna.']},
+ {t:'choice',kind:'Preveja o resultado',q:'E quanto dá AVG(desconto) na mesma tabela?',tname:'pedidos',table:[['id','desconto'],['1','5'],['2',null],['3','0'],['4',null]],code:'SELECT AVG(desconto)\nFROM pedidos;',opts:['2,5','1,25','5','NULL'],a:[0],
+  why:'AVG ignora os NULL: faz (5 + 0) / 2. Se quiser contar os sem desconto como zero, use AVG(NVL(desconto, 0)), que dá 1,25.',r:['jorge','2,5. Mas depende do que a pergunta quer, hein.','Os NULL ficaram fora da média, não viraram zero.']},
+ {t:'lines',who:'jorge',say:'Quero os clientes com mais de 3 pedidos. Essa aqui nem roda.',kind:'Ache o erro',q:'Toque na linha que causa o erro.',lines:['SELECT id_cliente, COUNT(*)','FROM pedidos','WHERE COUNT(*) > 3','GROUP BY id_cliente;'],a:[2],
+  why:'O WHERE filtra linhas antes de agrupar, então ainda não existe COUNT. Filtro sobre o resultado do grupo vai no HAVING, depois do GROUP BY.',fix:'SELECT id_cliente, COUNT(*)\nFROM pedidos\nGROUP BY id_cliente\nHAVING COUNT(*) > 3;',r:['jorge','HAVING. Filtro de grupo, no lugar certo.','O erro está no filtro, não no agrupamento.']},
+ {t:'blank',kind:'Complete a lacuna',q:'Some o faturamento por bairro.',code:'SELECT c.bairro, SUM(p.valor_total) AS total\nFROM pedidos p\nJOIN clientes c ON c.id_cliente = p.id_cliente\nGROUP BY ▢;',opts:['c.bairro','total','SUM(p.valor_total)','*'],a:[0],
+  why:'Toda coluna do SELECT que não está dentro de uma função de agregação precisa estar no GROUP BY.',r:['lurdes','A minha rua ganhou de lavada!','Agrupa pela coluna que não está somando.']},
+ {t:'choice',kind:'Escolha a resposta',q:'Você esqueceu uma coluna no GROUP BY. O que o Oracle faz?',opts:['Dá o erro ORA-00979','Ignora a coluna','Agrupa sozinho','Mostra NULL nela'],a:[0],
+  why:'O Oracle avisa com ORA-00979: not a GROUP BY expression. Pelo menos esse erro não passa em silêncio.',r:['jorge','ORA-00979. Esse eu já vi mais que o meu RG.','Aqui o Oracle reclama, e ainda bem.']},
+ {t:'build',kind:'Monte a consulta',q:'Conte quantos pedidos existem em cada status.',ans:['SELECT','status,','COUNT(*)','FROM','pedidos','GROUP BY','status'],extra:['COUNT(status)','ORDER BY'],
+  why:'Use COUNT(*). Com COUNT(status), o grupo dos pedidos sem status apareceria com 0, porque COUNT de coluna ignora NULL.',r:['jorge','Isso, e o grupo dos sem status aparece certinho.','Cuidado com o COUNT da coluna e os NULL.']},
+ {t:'choice',who:'lurdes',say:'Queria ver os pratos de cada pedido numa linha só, separados por vírgula.',kind:'Escolha a resposta',q:'Qual função do Oracle junta textos de várias linhas numa só?',opts:['LISTAGG','GROUP_CONCAT','STRING_AGG','CONCAT_ALL'],a:[0],
+  why:'No Oracle é LISTAGG(nome, \', \') WITHIN GROUP (ORDER BY nome). GROUP_CONCAT é do MySQL e STRING_AGG é do PostgreSQL e do SQL Server.',r:['lurdes','Feijoada, farofa, pudim. Tudo numa linha!','Esse é de outro banco. No Oracle é outra função.']}
+]},
+{title:'Quem pediu o quê',sub:'JOIN sem perder ninguém',who:'rafa',say:'Pra entregar, eu preciso juntar pedido com cliente. Sem perder ninguém e sem entregar duas vezes!',qs:[
+ {t:'choice',kind:'Escolha a resposta',q:'Você quer todos os clientes, até quem nunca pediu. Partindo de clientes, qual JOIN?',code:'SELECT c.nome, p.id_pedido\nFROM clientes c\n▢ pedidos p ON p.id_cliente = c.id_cliente;',opts:['LEFT JOIN','JOIN','CROSS JOIN','Nenhum, basta o WHERE'],a:[0],
+  why:'O LEFT JOIN mantém todas as linhas da tabela da esquerda (clientes), mesmo sem pedido. O JOIN comum só traz quem tem par.',r:['rafa','Agora aparece até quem nunca pediu. Oportunidade!','Assim quem nunca pediu sumiu da lista.']},
+ {t:'choice',kind:'Preveja o resultado',q:'A tabela clientes tem Ana, Rafa e Dona Lurdes. Quantas linhas este JOIN devolve?',tname:'pedidos',table:[['id','cliente'],['1','Ana'],['2','Ana'],['3','Dona Lurdes']],code:'SELECT c.nome, p.id_pedido\nFROM clientes c\nJOIN pedidos p ON p.id_cliente = c.id_cliente;',opts:['3','2','4','5'],a:[0],
+  why:'Uma linha por par cliente e pedido: Ana duas vezes e Dona Lurdes uma. O Rafa não tem pedido e o JOIN comum o deixa de fora.',r:['rafa','Três entregas. E eu fiquei de fora, né?','A Ana aparece duas vezes e o Rafa nenhuma.']},
+ {t:'lines',who:'rafa',say:'Usei LEFT JOIN pra ver todo mundo, e mesmo assim sumiu cliente!',kind:'Ache o erro',q:'Toque na linha que transforma o LEFT JOIN num JOIN comum.',lines:['SELECT c.nome, p.id_pedido','FROM clientes c','LEFT JOIN pedidos p ON p.id_cliente = c.id_cliente',"WHERE p.status = 'entregue';"],a:[3],
+  why:'Quem não tem pedido fica com p.status NULL, e o WHERE corta essas linhas. Leve o filtro da tabela da direita para o ON.',fix:"SELECT c.nome, p.id_pedido\nFROM clientes c\nLEFT JOIN pedidos p\n  ON p.id_cliente = c.id_cliente\n AND p.status = 'entregue';",r:['rafa','Voltou todo mundo pra lista!','O LEFT JOIN está certo. O que corta é o filtro.']},
+ {t:'choice',who:'jorge',say:'No sistema antigo da sua vó tem um tal de (+) no meio do WHERE. Que bicho é esse?',kind:'Escolha a resposta',q:'Em WHERE p.id_cliente(+) = c.id_cliente, o que acontece?',opts:['Todos os clientes aparecem, como num LEFT JOIN de clientes','Só aparece quem tem pedido','Todos os pedidos aparecem, até sem cliente','É um erro de digitação'],a:[0],
+  why:'O (+) marca o lado que pode faltar, aqui os pedidos. Então todos os clientes aparecem, igual a clientes LEFT JOIN pedidos. É a sintaxe antiga do Oracle, comum em sistema legado.',r:['jorge','Isso aí. Sistema velho, lógica boa.','O (+) fica do lado que pode não ter par.']},
+ {t:'choice',kind:'Escolha a resposta',q:'O pedido 10 tem 3 itens. Depois de JOIN com itens_pedido, quantas vezes SUM(p.valor_total) soma o valor desse pedido?',opts:['3 vezes','1 vez','Nenhuma','Depende do índice'],a:[0],
+  why:'O JOIN cria uma linha por item, e o valor do pedido se repete em cada uma. Resuma os itens antes ou some o valor numa consulta separada.',r:['jorge','Três vezes. Por isso o faturamento estava gordo.','Uma linha por item, e o valor vem junto em todas.']},
+ {t:'build',kind:'Monte a consulta',q:'Mostre o nome do cliente de cada pedido.',ans:['SELECT','p.id_pedido,','c.nome','FROM','pedidos p','JOIN','clientes c','ON','c.id_cliente = p.id_cliente'],extra:['WHERE','c.nome = p.id_pedido'],
+  why:'O JOIN liga as tabelas pela chave: o id_cliente do pedido com o id_cliente do cliente.',r:['rafa','Agora eu sei de quem é cada marmita!','A ligação é pela chave de cliente.']},
+ {t:'blank',who:'lurdes',say:'Quero chamar de volta quem nunca pediu. Me faz essa lista com LEFT JOIN?',kind:'Complete a lacuna',q:'Complete o filtro para ficar só com quem nunca pediu.',code:'SELECT c.nome\nFROM clientes c\nLEFT JOIN pedidos p\n  ON p.id_cliente = c.id_cliente\nWHERE p.id_pedido ▢;',opts:['IS NULL','= NULL','IS NOT NULL','= 0'],a:[0],
+  why:'Quem não tem pedido fica com as colunas de pedidos em NULL depois do LEFT JOIN. Filtrar por IS NULL sobra exatamente essa turma.',r:['lurdes','Vou bater na porta de cada um!','Assim ou não volta ninguém, ou volta quem já pediu.']}
+]}
+];
+const ITEMS=['Banca da vó','Toldo e placa','Mesinha na calçada','Lousa do prato do dia','Motoboy do bairro','A primeira loja'];
+const LAYERS=[
+ '<rect x="20" y="26" width="18" height="2" fill="#8A6648"/><rect x="21" y="28" width="1" height="4" fill="#5C4330"/><rect x="36" y="28" width="1" height="4" fill="#5C4330"/><rect x="24" y="22" width="6" height="4" fill="#4A4A44"/><rect x="23" y="21" width="8" height="1" fill="#6A6A60"/><rect x="26" y="18" width="1" height="2" fill="#FFFFFF" opacity=".75"/><rect x="28" y="16" width="1" height="2" fill="#FFFFFF" opacity=".75"/><rect x="32" y="24" width="4" height="2" fill="#A0583A"/>',
+ '<rect x="19" y="14" width="1" height="12" fill="#8A6648"/><rect x="38" y="14" width="1" height="12" fill="#8A6648"/>'+[0,1,2,3,4,5,6,7,8,9,10].map(i=>`<rect x="${18+i*2}" y="12" width="2" height="3" fill="${i%2?'#E3ECD6':'#6F8C61'}"/>`).join('')+'<rect x="22" y="8" width="14" height="4" fill="#5C4330"/><rect x="24" y="9" width="10" height="2" fill="#F6E7B8"/>',
+ '<rect x="44" y="28" width="9" height="1" fill="#8A6648"/><rect x="48" y="29" width="1" height="3" fill="#5C4330"/><rect x="42" y="30" width="2" height="2" fill="#B08B66"/><rect x="53" y="30" width="2" height="2" fill="#B08B66"/><rect x="47" y="26" width="2" height="2" fill="#A0583A"/><rect x="47" y="24" width="2" height="2" fill="#D9A284"/>',
+ '<rect x="13" y="23" width="6" height="9" fill="#5C4330"/><rect x="14" y="24" width="4" height="5" fill="#2E3A2A"/><rect x="14" y="25" width="3" height="1" fill="#EEF0E4"/><rect x="14" y="27" width="2" height="1" fill="#EEF0E4"/>',
+ '<rect x="92" y="28" width="6" height="2" fill="#8C4A2F"/><rect x="91" y="30" width="2" height="2" fill="#2E3A2A"/><rect x="97" y="30" width="2" height="2" fill="#2E3A2A"/><rect x="94" y="23" width="2" height="5" fill="#4E6B45"/><rect x="94" y="21" width="2" height="2" fill="#E2B48C"/><rect x="92" y="25" width="2" height="3" fill="#E2C79A"/>',
+ '<rect x="60" y="14" width="30" height="18" fill="#EFE3CF"/><rect x="58" y="10" width="34" height="4" fill="#6F8C61"/><rect x="60" y="7" width="30" height="3" fill="#4E6B45"/><rect x="72" y="22" width="6" height="10" fill="#5C4330"/><rect x="63" y="18" width="6" height="5" fill="#F6E7B8"/><rect x="81" y="18" width="6" height="5" fill="#F6E7B8"/><rect x="70" y="15" width="10" height="2" fill="#5C4330"/>'
+];
+const scene=(lvl,fresh)=>`<div class="scene"><svg viewBox="0 0 100 40" shape-rendering="crispEdges" role="img" aria-label="Sua marmitaria: ${ITEMS.slice(0,lvl+1).join(', ')}">
+<rect y="32" width="100" height="8" fill="#9DB48A"/><rect y="36" width="100" height="4" fill="#7E9970"/><rect x="40" y="32" width="12" height="2" fill="#E9E3CC"/>
+<rect x="6" y="22" width="2" height="10" fill="#8A6648"/><rect x="2" y="13" width="10" height="9" fill="#9DB48A"/><rect x="4" y="11" width="6" height="2" fill="#9DB48A"/><rect x="4" y="16" width="1" height="1" fill="#D9A284"/><rect x="9" y="18" width="1" height="1" fill="#D9A284"/>
+${LAYERS.map((l,i)=>i<=lvl?`<g${i===fresh?' class="new"':''}>${l}</g>`:'').join('')}</svg></div>`;
+
+/* ---- som: chiptune sintetizado ---- */
+let AC=null, soundOn=true;
+const note=(f,t,d,type='square',v=.05)=>{const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,AC.currentTime+t);g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+t+d);o.connect(g).connect(AC.destination);o.start(AC.currentTime+t);o.stop(AC.currentTime+t+d+.02)};
+const SFX={tap:[[520,0,.05,'square',.025]],ok:[[660,0,.09],[880,.09,.16]],bad:[[220,0,.14,'sawtooth',.04],[165,.13,.22,'sawtooth',.04]],combo:[[660,0,.07],[880,.07,.07],[1175,.14,.18]],
+ win:[[523,0,.12],[659,.12,.12],[784,.24,.12],[1047,.36,.32],[784,.36,.32,'triangle',.04]],lose:[[392,0,.18,'triangle',.06],[330,.18,.18,'triangle',.06],[262,.36,.4,'triangle',.06]],start:[[392,0,.08],[523,.08,.14]]};
+function sfx(k){if(!soundOn)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();SFX[k].forEach(n=>note(...n))}catch(e){}}
+const spk=on=>`<svg width="26" height="22" viewBox="0 0 13 11" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M0 4h2V3h1V2h1V1h1v9H4V9H3V8H2V7H0z"/>${on?'<path fill="currentColor" d="M7 4h1v3H7zM9 2h1v1h1v5h-1v1H9V8h1V3H9z"/>':'<path fill="currentColor" d="M7 3h1v1h1v1h1V4h1V3h1v1h-1v1h-1v1h1v1h1v1h-1V7h-1V6H9v1H8v1H7V7h1V6h1V5H8V4H7z"/>'}</svg>`;
+function drawSnd(){const b=$('#snd');b.innerHTML=spk(soundOn);b.setAttribute('aria-pressed',soundOn);b.style.color=soundOn?'var(--moss)':'var(--muted)'}
+const HP=3;
+let S, LI=0, Q=LESSONS[0].qs;
+const doneSet=()=>new Set(store.get('done',[]));
+const store={get(k,d){try{const v=localStorage.getItem('qnp.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('qnp.'+k,JSON.stringify(v))}catch(e){}}};
+
+function fresh(){S={queue:Q.map((_,i)=>i),pos:-1,hp:HP,xp:0,shown:0,combo:0,first:new Set(),done:new Set(),missed:new Set(),pick:null,built:[],checked:false}}
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function top(lost){
+ const n=Q.length;
+ $('#bar').innerHTML=Array.from({length:n},(_,i)=>`<i class="${i<S.done.size?'on':''}"></i>`).join('');
+ $('#hp').innerHTML=Array.from({length:HP},(_,i)=>heart(i<S.hp)).join('');
+ if(lost&&!calm){const h=$('#hp').children[S.hp];if(h)h.classList.add('lose')}
+ countXp();
+}
+function countXp(){
+ const el=$('#xp');if(calm||S.shown===S.xp){S.shown=S.xp;el.textContent=S.xp+' XP';return}
+ const step=()=>{S.shown=Math.min(S.xp,S.shown+1);el.textContent=S.shown+' XP';if(S.shown<S.xp)setTimeout(step,28)};step();
+}
+function floatUp(t){if(calm)return;const f=document.createElement('span');f.className='float';f.textContent=t;$('#app').append(f);setTimeout(()=>f.remove(),950)}
+function shake(){if(calm)return;const a=$('#app');a.classList.remove('shake');void a.offsetWidth;a.classList.add('shake')}
+function confetti(){if(calm)return;const c=document.createElement('div');c.className='confetti';const cols=['#9DB48A','#E2C79A','#D9A284','#4E6B45','#A9D08E'];
+ c.innerHTML=Array.from({length:36},()=>`<i style="left:${Math.random()*100}%;background:${cols[Math.random()*5|0]};animation-delay:${(Math.random()*.6).toFixed(2)}s"></i>`).join('');$('#app').append(c);setTimeout(()=>c.remove(),2600)}
+function start(){
+ const done=doneSet();
+ if(done.size===LESSONS.length)return phaseDone();
+ LI=[...Array(LESSONS.length).keys()].find(i=>!done.has(i));
+ home();
+}
+function phaseDone(){
+ Q=LESSONS[0].qs;fresh();top();
+ const total=store.get('xp',0);
+ $('#screen').innerHTML=`<span class="kind">Fase 1 · Fogão de casa</span><h1>Fase 1 completa!</h1>
+ <p class="lead">Da banca da vó à primeira loja.</p>
+ ${scene(ITEMS.length-1,ITEMS.length-1)}
+ <div class="unlock"><span>Sua marmitaria</span><span>${ITEMS[ITEMS.length-1]}</span></div>
+ ${npc('lurdes','Olha só o que você construiu! Sua vó ia ficar orgulhosa. Agora a marmitaria vai crescer pelo bairro.')}
+ <div class="stats"><div class="stat"><strong>${LESSONS.length}/${LESSONS.length}</strong><span>lições</span></div><div class="stat"><strong>${total}</strong><span>XP no total</span></div><div class="stat"><strong>${store.get('streak',{n:1}).n}</strong><span>dias seguidos</span></div></div>
+ <p class="note">Próxima fase: Marmitaria do bairro, com o app de delivery e o contador mais exigente.</p>`;
+ $('#foot').className='foot ok';
+ $('#foot').innerHTML=`<span class="verdict">Fase 2 em breve</span><button class="go" id="go">Rever as lições</button>`;
+ $('#go').onclick=()=>{sfx('tap');LI=0;home()};
+ sfx('win');confetti();
+}
+function home(){
+ Q=LESSONS[LI].qs;fresh();top();
+ const done=doneSet(),L=LESSONS[LI],lvl=store.get('lvl',0);
+ const nodes=LESSONS.map((l,i)=>{const open=i===0||done.has(i-1)||done.has(i);const cls=i===LI?'cur':done.has(i)?'ok':open?'open':'';
+  return `<button class="node ${cls}" data-l="${i}" ${open?'':'disabled'} aria-label="Lição ${i+1}: ${l.title}${done.has(i)?', concluída':open?'':', bloqueada'}">${done.has(i)&&i!==LI?'✓':i+1}</button>`}).join('');
+ $('#screen').innerHTML=`<span class="kind">Fase 1 · Fogão de casa · Lição ${LI+1} de ${LESSONS.length}</span><h1>${L.title}</h1>
+ <p class="lead">${L.sub}</p>
+ ${scene(lvl)}
+ <div class="unlock"><span>Sua marmitaria</span><span>${ITEMS[lvl]}</span></div>
+ <div class="path" role="group" aria-label="Lições da fase">${nodes}</div>
+ ${npc(L.who,L.say)}
+ <p class="note">Protótipo com conteúdo de exemplo. Cada lição nova concluída faz a marmitaria crescer. Teclas 1 a 4 escolhem, Enter confirma.</p>`;
+ document.querySelectorAll('.path .node').forEach(n=>n.onclick=()=>{sfx('tap');LI=+n.dataset.l;home()});
+ $('#foot').className='foot';
+ $('#foot').innerHTML=`<button class="go" id="go">${done.has(LI)?'Jogar de novo':'Começar'}</button>`;
+ $('#go').onclick=()=>{sfx('start');next()};
+}
+function next(){
+ S.pos++;S.pick=null;S.built=[];S.checked=false;
+ if(S.pos>=S.queue.length)return finish();
+ const q=Q[S.queue[S.pos]];
+ let h=q.who?npc(q.who,q.say):'';
+ h+=`<span class="kind">${q.kind}</span><h2>${q.q}</h2>`;
+ if(q.table)h+=`<div class="tbl" role="table" aria-label="Tabela ${q.tname}"><span class="cap">Tabela ${q.tname}</span>${q.table.map((r,i)=>`<div class="row${i?'':' head'}" role="row">${r.map(c=>`<span role="${i?'cell':'columnheader'}">${c==null?'<em>NULL</em>':esc(c)}</span>`).join('')}</div>`).join('')}</div>`;
+ if(q.code)h+=`<div class="code" id="code">${hl(q.code).replace('▢','<span class="slot" id="slot">&nbsp;</span>')}</div>`;
+ if(q.opts)h+=`<div class="opts">${q.opts.map((o,i)=>`<button class="opt" data-i="${i}"><kbd>${i+1}</kbd>${q.t==='blank'?`<code>${esc(o)}</code>`:esc(o)}</button>`).join('')}</div>`;
+ if(q.lines)h+=`<div class="lines">${q.lines.map((l,i)=>`<button class="line" data-i="${i}">${hl(l)}</button>`).join('')}</div>`;
+ if(q.t==='build'){S.bank=[...q.ans,...q.extra].map((w,i)=>({w,i})).sort(()=>Math.random()-.5);h+=`<div class="answer" id="ans" aria-label="Sua consulta"></div><div class="bank" id="bank"></div>`}
+ $('#screen').innerHTML=h;
+ $('#foot').className='foot';
+ $('#foot').innerHTML=`<button class="go" id="go" disabled>Verificar</button>`;
+ $('#go').onclick=check;
+ document.querySelectorAll('.opt,.line').forEach(b=>b.onclick=()=>choose(+b.dataset.i));
+ if(q.t==='build')drawBuild();
+ $('#screen').scrollTop=0;
+}
+function choose(i){
+ if(S.checked)return;
+ sfx('tap');
+ const q=Q[S.queue[S.pos]];
+ S.pick=i;
+ document.querySelectorAll('.opt,.line').forEach(b=>b.classList.toggle('sel',+b.dataset.i===i));
+ const sl=$('#slot');if(sl){sl.textContent=q.opts[i];sl.classList.add('full')}
+ $('#go').disabled=false;
+}
+function drawBuild(){
+ const used=new Set(S.built);
+ $('#ans').innerHTML=S.built.map(id=>`<button class="tok" data-b="${id}">${esc(S.bank.find(t=>t.i===id).w)}</button>`).join('');
+ $('#bank').innerHTML=S.bank.map(t=>`<button class="tok${used.has(t.i)?' used':''}" data-t="${t.i}" ${used.has(t.i)?'tabindex="-1" aria-hidden="true"':''}>${esc(t.w)}</button>`).join('');
+ document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{if(S.checked)return;sfx('tap');S.built.push(+b.dataset.t);drawBuild()});
+ document.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{if(S.checked)return;sfx('tap');S.built=S.built.filter(x=>x!==+b.dataset.b);drawBuild()});
+ $('#go').disabled=!S.built.length;
+}
+function check(){
+ const qi=S.queue[S.pos],q=Q[qi];
+ let ok;
+ if(q.t==='build')ok=S.built.map(id=>S.bank.find(t=>t.i===id).w).join(' ')===q.ans.join(' ');
+ else ok=q.a.includes(S.pick);
+ S.checked=true;
+ document.querySelectorAll('.opt,.line').forEach(b=>{const i=+b.dataset.i;if(q.a&&q.a.includes(i))b.classList.add('right');else if(i===S.pick)b.classList.add('wrong')});
+ let gain=0,comboTag='';
+ if(ok){S.done.add(qi);S.combo++;gain=S.missed.has(qi)?5:10;if(!S.missed.has(qi))S.first.add(qi);
+  if(S.combo>=3){gain+=5;comboTag=`<span class="combo">${S.combo} seguidas! +5</span>`}
+  S.xp+=gain;floatUp('+'+gain);sfx(S.combo>=3?'combo':'ok')}
+ else{S.hp--;S.combo=0;S.missed.add(qi);S.queue.push(qi);shake();sfx(S.hp<=0?'lose':'bad')}
+ top(!ok);
+ const [who,lineOk,lineBad]=q.r;
+ const react=`<div class="react"><div class="face">${face(who,36)}</div><p>${esc(ok?lineOk:lineBad)}</p></div>`;
+ const fixSql=q.t==='build'?q.ans.join(' '):q.fix;
+ const right=fixSql?`<span class="kind">Consulta no ponto</span><div class="code">${hl(fixSql)}</div>`:'';
+ $('#foot').className='foot '+(ok?'ok':'bad');
+ $('#foot').innerHTML=`<span class="verdict">${ok?'No ponto!':'Queimou!'}</span>${comboTag}${react}<div class="why">${ok?'':'<strong>Resposta: </strong>'}${esc(q.why)}</div>${right}<button class="go" id="go">${S.hp<=0?'Ver o que aconteceu':'Continuar'}</button>`;
+ $('#go').onclick=S.hp<=0?over:next;
+ $('#go').focus();
+}
+function over(){
+ S.combo=0;
+ $('#screen').innerHTML=`${npc('lurdes','Calma, menina. Até a minha vó queimava o arroz às vezes. Respira e tenta de novo.')}<h2>Acabaram as vidas</h2><p class="lead">Você acertou ${S.done.size} de ${Q.length}. Os erros voltam para você treinar.</p>`;
+ $('#foot').className='foot';$('#foot').innerHTML=`<button class="go" id="go">Tentar de novo</button>`;$('#go').onclick=home;$('#go').focus();
+}
+function finish(){
+ const perfect=S.missed.size===0;if(perfect)S.xp+=15;
+ const today=new Date();const k=`${today.getFullYear()}-${today.getMonth()+1}-${today.getDate()}`;
+ const y=new Date(today);y.setDate(y.getDate()-1);const ky=`${y.getFullYear()}-${y.getMonth()+1}-${y.getDate()}`;
+ let st=store.get('streak',{n:0,last:''});
+ if(st.last!==k){st={n:st.last===ky?st.n+1:1,last:k};store.set('streak',st)}
+ const total=store.get('xp',0)+S.xp;store.set('xp',total);
+ const done=doneSet(),isNew=!done.has(LI);done.add(LI);store.set('done',[...done]);
+ const before=store.get('lvl',0),lvl=Math.min(ITEMS.length-1,done.size),grew=lvl>before;store.set('lvl',lvl);
+ top();sfx('win');confetti();
+ $('#screen').innerHTML=`<span class="kind">Lição ${LI+1} concluída</span><h1>Missão cumprida!</h1>
+ ${scene(lvl,grew?lvl:-1)}
+ <div class="unlock"><span>${grew?'Novo na marmitaria':'Sua marmitaria está completa'}</span><span>${ITEMS[lvl]}</span></div>
+ ${npc('jorge',perfect?'Nenhum NULL escapou. Agora sim, isso aí bate.':'Teve tropeço, mas no fim bateu. É assim que se aprende.')}
+ <div class="stats"><div class="stat"><strong>+${S.xp}</strong><span>XP nesta lição</span></div><div class="stat"><strong>${S.first.size}/${Q.length}</strong><span>de primeira</span></div><div class="stat"><strong>${st.n}</strong><span>${st.n===1?'dia seguido':'dias seguidos'}</span></div></div>
+ <div><span class="kind">Fase 1 · Fogão de casa</span><div class="bar" style="margin-top:6px">${LESSONS.map((_,i)=>`<i class="${done.has(i)?'now':''}"></i>`).join('')}</div><p class="note">${done.size} de ${LESSONS.length} lições · ${total} XP no total${done.size===LESSONS.length?' · Fase 1 completa!':''}</p></div>`;
+ $('#foot').className='foot ok';$('#foot').innerHTML=`<span class="verdict">${perfect?'Lição perfeita! +15 XP':'Lição concluída'}</span><button class="go" id="go">${done.size<LESSONS.length?'Próxima lição':'Voltar ao mapa'}</button>`;$('#go').onclick=start;$('#go').focus();
+}
+$('#quit').onclick=start;
+soundOn=store.get('sound',true);drawSnd();
+$('#snd').onclick=()=>{soundOn=!soundOn;store.set('sound',soundOn);drawSnd();sfx('tap')};
+document.addEventListener('keydown',e=>{
+ if(e.target.closest('input,textarea'))return;
+ const q=S&&S.pos>=0&&S.pos<S.queue.length?Q[S.queue[S.pos]]:null;
+ if(q&&!S.checked&&/^[1-9]$/.test(e.key)){const i=+e.key-1;const n=(q.opts||q.lines||[]).length;if(i<n){choose(i);e.preventDefault()}}
+ if(e.key==='Enter'&&!e.target.closest('button')){const g=$('#go');if(g&&!g.disabled){g.click();e.preventDefault()}}
+});
+start();
+}
+</script>
+</body>
+</html>
